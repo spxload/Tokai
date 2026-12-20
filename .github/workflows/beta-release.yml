@@ -1,0 +1,290 @@
+name: Build Beta (APK + IPA + OTA)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Дополнительное описание изменений (необязательно)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Test, Web Build & Changelog
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      short_version: ${{ steps.meta.outputs.short_version }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+    steps:
+      - name: Checkout repository (full history for changelog)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Compute beta version and changelog
+        id: meta
+        env:
+          EXTRA_NOTES: ${{ github.event.inputs.release_notes }}
+        run: |
+          RUN_NUM="${{ github.run_number }}"
+          ATTEMPT="${{ github.run_attempt }}"
+          SHORT_VER="0.1.${RUN_NUM}"
+          if [ "$ATTEMPT" = "1" ]; then
+            TAG_VER="v${SHORT_VER}-beta"
+          else
+            TAG_VER="v${SHORT_VER}-beta.${ATTEMPT}"
+          fi
+
+          echo "version=${TAG_VER}" >> "$GITHUB_OUTPUT"
+          echo "short_version=${SHORT_VER}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${RUN_NUM}" >> "$GITHUB_OUTPUT"
+
+          PREV_TAG="$(git tag --sort=-creatordate | head -n 1 || true)"
+          {
+            echo "## Что изменилось (${TAG_VER})"
+            echo ""
+            if [ -n "$EXTRA_NOTES" ]; then
+              echo "- ${EXTRA_NOTES}"
+            fi
+            if [ -n "$PREV_TAG" ]; then
+              echo "Изменения с прошлой версии \`${PREV_TAG}\`:"
+              echo ""
+              COMMITS="$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" || true)"
+              if [ -n "$COMMITS" ]; then
+                echo "$COMMITS"
+              else
+                echo "- Пересборка текущей ревизии без новых коммитов."
+              fi
+            else
+              echo "Первая бета-сборка репозитория:"
+              echo ""
+              git log -n 15 --no-merges --pretty=format:"- %s (%h)"
+            fi
+            echo ""
+            echo ""
+            echo "### Файлы релиза"
+            echo "- \`tokarny-atlas-${TAG_VER}.ipa\` — для iPhone / iPad (установка через SideStore)"
+            echo "- \`tokarny-atlas-${TAG_VER}.apk\` — для Android"
+            echo "- \`web-bundle.zip\` — пакет обновления по воздуху (OTA) внутри приложения"
+            echo "- \`sidestore-apps.json\` — лента бета-версий для SideStore"
+          } > release-notes.md
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run TypeScript check
+        run: npm run lint
+
+      - name: Build offline web bundle
+        env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
+        run: npm run build
+
+      - name: Package web-bundle.zip for OTA
+        run: |
+          (cd dist && zip -qry ../web-bundle.zip .)
+          ls -lh web-bundle.zip
+
+      - name: Upload web artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: |
+            dist/
+            web-bundle.zip
+            release-notes.md
+          retention-days: 7
+
+  build-android:
+    name: Build Android APK
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (Capacitor 9 requirement)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Download built web assets
+        uses: actions/download-artifact@v4
+        with:
+          name: web-build
+
+      - name: Add and sync Capacitor Android platform
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure Android version & optional release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.keystore
+            export ANDROID_KEYSTORE_PATH="/tmp/release.keystore"
+            echo "BUILD_MODE=release" >> "$GITHUB_ENV"
+          else
+            echo "BUILD_MODE=debug" >> "$GITHUB_ENV"
+          fi
+          node scripts/prepare-native.mjs android "${{ needs.prepare.outputs.short_version }}" "${{ needs.prepare.outputs.build_number }}"
+
+      - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          if [ "$BUILD_MODE" = "release" ]; then
+            export ANDROID_KEYSTORE_PATH="/tmp/release.keystore"
+            (cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon)
+            cp android/app/build/outputs/apk/release/app-release.apk "tokarny-atlas-${VERSION}.apk"
+          else
+            (cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "tokarny-atlas-${VERSION}.apk"
+          fi
+          ls -lh "tokarny-atlas-${VERSION}.apk"
+
+      - name: Clean temporary keystore
+        if: always()
+        run: rm -f /tmp/release.keystore
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: tokarny-atlas-*.apk
+          retention-days: 7
+
+  build-ios:
+    name: Build iOS IPA (SideStore)
+    needs: prepare
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Download built web assets
+        uses: actions/download-artifact@v4
+        with:
+          name: web-build
+
+      - name: Add and sync Capacitor iOS platform (SPM)
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          node scripts/prepare-native.mjs ios "${{ needs.prepare.outputs.short_version }}" "${{ needs.prepare.outputs.build_number }}"
+
+      - name: Build unsigned iOS App & package SideStore IPA
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+
+          APP_PATH="ios/build/Build/Products/Release-iphoneos/App.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: App.app not found at $APP_PATH"
+            exit 1
+          fi
+
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/App.app
+          zip -qry "tokarny-atlas-${VERSION}.ipa" Payload
+          rm -rf Payload
+          ls -lh "tokarny-atlas-${VERSION}.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: tokarny-atlas-*.ipa
+          retention-days: 7
+
+  publish-beta-release:
+    name: Publish Beta Release (Preserve History)
+    needs: [prepare, build-android, build-ios]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create GitHub Beta Pre-release (never deletes old releases)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          gh release create "$VERSION" \
+            "artifacts/android-apk/tokarny-atlas-${VERSION}.apk" \
+            "artifacts/ios-ipa/tokarny-atlas-${VERSION}.ipa" \
+            "artifacts/web-build/web-bundle.zip" \
+            --title "Токарный Атлас ЧПУ ${VERSION}" \
+            --notes-file "artifacts/web-build/release-notes.md" \
+            --prerelease \
+            --target "${{ github.sha }}"
+
+      - name: Generate and attach SideStore apps.json feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          gh api "repos/${{ github.repository }}/releases?per_page=20" > releases.json
+          node scripts/generate-sidestore-feed.mjs "${{ github.repository }}" releases.json sidestore-apps.json
+          gh release upload "$VERSION" sidestore-apps.json --clobber

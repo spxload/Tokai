@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#f4efe3"/>
+  <rect x="22" y="22" width="468" height="468" rx="92" fill="none" stroke="#8a8273" stroke-width="5"/>
+  <!-- Subtle drafting grid -->
+  <g stroke="#b8ae9a" stroke-width="1.5" opacity="0.45">
+    <line x1="128" y1="44" x2="128" y2="468"/>
+    <line x1="256" y1="44" x2="256" y2="468"/>
+    <line x1="384" y1="44" x2="384" y2="468"/>
+    <line x1="44" y1="128" x2="468" y2="128"/>
+    <line x1="44" y1="256" x2="468" y2="256"/>
+    <line x1="44" y1="384" x2="468" y2="384"/>
+  </g>
+  <!-- Centerline -->
+  <line x1="68" y1="264" x2="444" y2="264" stroke="#008fa8" stroke-width="4" stroke-dasharray="22 10 6 10" stroke-linecap="round"/>
+  <!-- Spindle chuck jaws on left -->
+  <rect x="76" y="164" width="44" height="200" rx="8" fill="#434038"/>
+  <rect x="120" y="184" width="28" height="52" rx="4" fill="#666155"/>
+  <rect x="120" y="292" width="28" height="52" rx="4" fill="#666155"/>
+  <!-- Stepped steel workpiece -->
+  <path d="M148 194 L276 194 L322 222 L404 222 L404 306 L322 306 L276 334 L148 334 Z" fill="#cfd6de" stroke="#1e1d19" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Dimension highlight contour -->
+  <path d="M148 194 L276 194 L322 222 L404 222" fill="none" stroke="#00a8c6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- VBMT 35-deg carbide insert cutting edge -->
+  <g transform="translate(318, 214)">
+    <path d="M0 0 L52 -84 L106 -52 L42 18 Z" fill="#d97706" stroke="#1e1d19" stroke-width="7" stroke-linejoin="round"/>
+    <circle cx="0" cy="0" r="11" fill="#00a8c6" stroke="#1e1d19" stroke-width="4"/>
+  </g>
+  <!-- Crisp drafting label -->
+  <text x="256" y="422" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="40" font-weight="700" fill="#1e1d19" letter-spacing="2">FANUC 0i</text>
+</svg>

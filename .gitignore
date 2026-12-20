@@ -1,0 +1,24 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.manuals/
+
+# Native Capacitor folders (generated cleanly in CI or via npx cap add)
+android/
+ios/
+
+# Build artifacts & signing secrets (NEVER commit)
+*.apk
+*.aab
+*.ipa
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+web-bundle.zip
+sidestore-apps.json

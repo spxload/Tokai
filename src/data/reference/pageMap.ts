@@ -1,0 +1,60 @@
+import type { PageMapEntry } from '../../types/cnc';
+
+/**
+ * Complete 46-row appendix page correspondence table from Fanuc-0i-TF-Plus-spravochnik (pp. 28-29).
+ * Constant PDF offsets: B-64694RU-1/01 (+16), B-64700RU/01 (+12), B-64694RU/01 (+32).
+ */
+export const PAGE_MAP_ENTRIES: PageMapEntry[] = [
+  // B-64694RU-1/01 — Lathe System (+16)
+  { manualId: 'B-64694RU-1/01', topic: 'G71: формат, точка A', sectionOrFigure: '4.2.1, рис. 4.2.1 (a)', printedPage: '39', pdfPage: '55' },
+  { manualId: 'B-64694RU-1/01', topic: 'F, S, T в профиле не действуют', sectionOrFigure: '4.2.1', printedPage: '40', pdfPage: '56' },
+  { manualId: 'B-64694RU-1/01', topic: 'Стартовый кадр профиля, PS0325 и PS0065', sectionOrFigure: '4.2.1', printedPage: '41', pdfPage: '57' },
+  { manualId: 'B-64694RU-1/01', topic: 'Выбор типа I или II', sectionOrFigure: '4.2.1', printedPage: '42–43', pdfPage: '58–59' },
+  { manualId: 'B-64694RU-1/01', topic: 'Тип II, выемки, PS0064', sectionOrFigure: 'рис. 4.2.1 (f)–(i)', printedPage: '44–45', pdfPage: '60–61' },
+  { manualId: 'B-64694RU-1/01', topic: 'Коррекция в G70–G73', sectionOrFigure: 'рис. 4.2.1 (q)', printedPage: '48', pdfPage: '64' },
+  { manualId: 'B-64694RU-1/01', topic: 'G72', sectionOrFigure: '4.2.2', printedPage: '54', pdfPage: '70' },
+  { manualId: 'B-64694RU-1/01', topic: 'G73', sectionOrFigure: '4.2.3', printedPage: '59', pdfPage: '75' },
+  { manualId: 'B-64694RU-1/01', topic: 'G70: F, S, T, M из профиля', sectionOrFigure: '4.2.4', printedPage: '62', pdfPage: '78' },
+  { manualId: 'B-64694RU-1/01', topic: 'Коррекция для G70', sectionOrFigure: '4.2.4', printedPage: '75', pdfPage: '91' },
+  { manualId: 'B-64694RU-1/01', topic: 'Что разрешено в P…Q', sectionOrFigure: '4.2.8', printedPage: '77', pdfPage: '93' },
+  { manualId: 'B-64694RU-1/01', topic: 'Фаска: аварии, PS0041, случаи CCR', sectionOrFigure: '4.7, рис. 4.7 (c)', printedPage: '129–130', pdfPage: '145–146' },
+  { manualId: 'B-64694RU-1/01', topic: 'Восемь форматов прямого программирования', sectionOrFigure: 'таблица 4.9 (a)', printedPage: '133–134', pdfPage: '149–150' },
+  { manualId: 'B-64694RU-1/01', topic: 'Ограничения прямого программирования (не работает в MDI)', sectionOrFigure: '4.9', printedPage: '135', pdfPage: '151' },
+  { manualId: 'B-64694RU-1/01', topic: 'Радиус вершины, два способа', sectionOrFigure: '5.2.1', printedPage: '150', pdfPage: '166' },
+  { manualId: 'B-64694RU-1/01', topic: 'Направление вершины воображаемого инструмента', sectionOrFigure: 'рис. 5.2.2 (a)', printedPage: '152', pdfPage: '168' },
+  { manualId: 'B-64694RU-1/01', topic: 'Положение заготовки, G41 и G42', sectionOrFigure: '5.2.4, рис. 5.2.4 (a)', printedPage: '154', pdfPage: '170' },
+  { manualId: 'B-64694RU-1/01', topic: 'Знак коррекции (минус в R)', sectionOrFigure: '5.2.4', printedPage: '155', pdfPage: '171' },
+  { manualId: 'B-64694RU-1/01', topic: 'Смена коррекции в режиме (две кромки)', sectionOrFigure: 'рис. 5.2.4 (g)', printedPage: '157', pdfPage: '173' },
+  { manualId: 'B-64694RU-1/01', topic: 'Кадры без перемещения', sectionOrFigure: '5.2.5', printedPage: '159', pdfPage: '175' },
+  { manualId: 'B-64694RU-1/01', topic: 'Условия пуска, PS0034', sectionOrFigure: '5.4.1', printedPage: '168', pdfPage: '184' },
+  { manualId: 'B-64694RU-1/01', topic: 'Типы пуска A, B, C', sectionOrFigure: 'таблица 5.4.1 (a)', printedPage: '169', pdfPage: '185' },
+  { manualId: 'B-64694RU-1/01', topic: 'Смена направления коррекции', sectionOrFigure: '5.4.3', printedPage: '184', pdfPage: '200' },
+  { manualId: 'B-64694RU-1/01', topic: 'Вектор IJ и KI', sectionOrFigure: 'рис. 5.4.3 (d)', printedPage: '189', pdfPage: '205' },
+  { manualId: 'B-64694RU-1/01', topic: 'Зарез при пуске', sectionOrFigure: 'рис. 5.4.5 (e), (f)', printedPage: '204', pdfPage: '220' },
+  { manualId: 'B-64694RU-1/01', topic: 'Проверка столкновения, (N − 3) ≥ M', sectionOrFigure: '5.4.6', printedPage: '205', pdfPage: '221' },
+  { manualId: 'B-64694RU-1/01', topic: 'Проверка направления, 90°–270°', sectionOrFigure: 'рис. 5.4.6 (a)', printedPage: '206', pdfPage: '222' },
+  // B-64700RU/01 — Parameters (+12)
+  { manualId: 'B-64700RU/01', topic: 'Параметр 1031 (референтная ось C и R)', printedPage: '55', pdfPage: '67' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 3405 (CCR, DDP)', printedPage: '215', pdfPage: '227' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 3453 (CRD)', printedPage: '220', pdfPage: '232' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 3770, 3772 (ось и лимит CSS)', printedPage: '258', pdfPage: '270' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 5002 (WNP), 5003 (SUP, SUV)', printedPage: '299', pdfPage: '311' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 5008 (CNC, CNV, MCR)', printedPage: '303', pdfPage: '315' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 5009 (TIP)', printedPage: '304', pdfPage: '316' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 5010 (порог малых перемещений)', printedPage: '305', pdfPage: '317' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 5102 (QSR, F16)', printedPage: '317', pdfPage: '329' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 5105, 5106 (NT1)', printedPage: '320–321', pdfPage: '332–333' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 5106 (NT2), 5107', printedPage: '322', pdfPage: '334' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 5108 (DTP, NSP, R16, NIC)', printedPage: '323', pdfPage: '335' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 5132, 5133 (Δd, e)', printedPage: '330', pdfPage: '342' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 5135, 5136 (Δi, Δk для G73)', printedPage: '331', pdfPage: '343' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 5137 (число делений G73)', printedPage: '332', pdfPage: '344' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 5145 (допуск немонотонности)', printedPage: '333', pdfPage: '345' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 8131–8133 (SSC)', printedPage: '520–522', pdfPage: '532–534' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 8136 (NCR, NGW)', printedPage: '526', pdfPage: '538' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 8137 (NDD, NMR)', printedPage: '527', pdfPage: '539' },
+  { manualId: 'B-64700RU/01', topic: 'Параметр 19607 (CAV, NAA, NAG, CCC)', printedPage: '807', pdfPage: '819' },
+  { manualId: 'B-64700RU/01', topic: 'Параметры 19625, 19631', printedPage: '809', pdfPage: '821' },
+  // B-64694RU/01 — Common Part 1 (+32)
+  { manualId: 'B-64694RU/01', topic: 'G96 и G97 (постоянная скорость резания)', sectionOrFigure: '9.3, рис. 9.3 (a), (b)', printedPage: '145–146', pdfPage: '177–178' },
+];

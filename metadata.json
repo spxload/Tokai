@@ -1,0 +1,6 @@
+{
+  "name": "Токарный Атлас ЧПУ",
+  "description": "Интерактивный учебник и цеховой справочник по ЧПУ FANUC 0i с математически точными симуляторами, трёхслойной моделью стоек и OEM-станков и 100% адаптацией документации без потерь.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
