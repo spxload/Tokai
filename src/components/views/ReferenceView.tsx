@@ -6,6 +6,7 @@ import { ALARMS_DATA } from '../../data/reference/alarms';
 import { PAGE_MAP_ENTRIES } from '../../data/reference/pageMap';
 import { MACHINE_CHECKLIST_STEPS } from '../../data/reference/checklist';
 import { SketchbookFooterVignette } from '../stages/DraftingPatterns';
+import { ThreadsReferencePanel } from '../reference/ThreadsReferencePanel';
 
 interface Props {
   ctx: ResolvedContext;
@@ -15,7 +16,7 @@ interface Props {
   onResetChecklist: () => void;
 }
 
-type RefTab = 'parameters' | 'bitsets' | 'alarms' | 'pages' | 'checklist';
+type RefTab = 'threads' | 'parameters' | 'bitsets' | 'alarms' | 'pages' | 'checklist';
 
 export function ReferenceView({
   ctx,
@@ -76,15 +77,16 @@ export function ReferenceView({
           Справочник · {ctx.controller.name} · {ctx.machine.shortName}
         </div>
         <h1 className="text-xl sm:text-2xl font-extrabold text-[#1f211d] tracking-tight leading-snug">
-          Параметры, аварии, страницы PDF и проверка станка
+          Резьбы, параметры FANUC, аварии, страницы PDF и проверка станка
         </h1>
       </header>
 
-      {/* Wrapping tab bar (all 5 tabs visible on iPhone portrait without horizontal clipping) + search */}
+      {/* Wrapping tab bar (all tabs visible on iPhone portrait without horizontal clipping) + search */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#eae3d3]/75 border border-[#8f8778] rounded-xl">
           {(
             [
+              ['threads', 'Резьбы (M · G · Tr · UN)'],
               ['parameters', `Параметры (${filteredParams.length})`],
               ['bitsets', `Наборы битов (${filteredBitSets.length})`],
               ['alarms', `Аварии PS (${filteredAlarms.length})`],
@@ -115,12 +117,19 @@ export function ReferenceView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Поиск: 5003, NT1, PS0041, 19625..."
+              placeholder={
+                tab === 'threads'
+                  ? 'Поиск резьбы: M8, 1.25, G 1/2, Tr20...'
+                  : 'Поиск: 5003, NT1, PS0041, 19625...'
+              }
               className="w-full pl-9 pr-3 py-2 text-xs bg-[#fbf8f0]/85 border border-[#8a8273] rounded-xl text-[#1f211d] placeholder:text-[#7c7566] focus:outline-none focus:border-[#009cb8]"
             />
           </label>
         )}
       </div>
+
+      {/* 0. FULL THREADS REFERENCE */}
+      {tab === 'threads' && <ThreadsReferencePanel ctx={ctx} query={query} />}
 
       {/* 1. PARAMETERS */}
       {tab === 'parameters' && (
