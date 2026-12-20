@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   compareVersions,
+  extractSha256Hex,
   isAllowedDownloadUrl,
   isValidGithubRepo,
   normalizeGithubRepo,
@@ -118,4 +119,67 @@ test('parses GitHub Releases list, filters drafts & untrusted URLs, and detects 
   assert.ok(summary.latest?.apkUrl?.endsWith('.apk'));
   // Untrusted host must be rejected!
   assert.equal(summary.latest?.ipaUrl, null);
+});
+
+test('extracts and validates SHA-256 checksums for Capgo v9 OTA bundles', () => {
+  const sampleHash = '68f1ab9e93471d3f31db9103f8a8609f10e6cea76788a62e0c8ffabd8fb079f4';
+  assert.equal(extractSha256Hex(`sha256:${sampleHash.toUpperCase()}`), sampleHash);
+  assert.equal(extractSha256Hex(`${sampleHash}  web-bundle.zip\n`), sampleHash);
+  assert.equal(extractSha256Hex(sampleHash), sampleHash);
+  assert.equal(extractSha256Hex('sha256:not-a-valid-hash'), null);
+  assert.equal(extractSha256Hex(''), null);
+
+  // Asset digest takes priority, and OTA-only release (without APK/IPA) parses cleanly
+  const otaOnly = parseGitHubReleases(
+    [
+      {
+        id: 10,
+        tag_name: 'v0.1.9-beta',
+        name: 'Токарный Атлас ЧПУ v0.1.9-beta (OTA)',
+        body: '- Добавлены резьбы\n- web-bundle.zip SHA-256: 0000000000000000000000000000000000000000000000000000000000000000',
+        draft: false,
+        prerelease: true,
+        published_at: '2026-12-20T20:00:00Z',
+        html_url: 'https://github.com/ivan/atlas/releases/tag/v0.1.9-beta',
+        assets: [
+          {
+            name: 'web-bundle.zip',
+            digest: `sha256:${sampleHash}`,
+            browser_download_url: 'https://github.com/ivan/atlas/releases/download/v0.1.9-beta/web-bundle.zip',
+          },
+          {
+            name: 'web-bundle.sha256',
+            browser_download_url: 'https://github.com/ivan/atlas/releases/download/v0.1.9-beta/web-bundle.sha256',
+          },
+        ],
+      },
+    ],
+    'v0.1.8-beta'
+  );
+  assert.equal(otaOnly.hasUpdate, true);
+  assert.equal(otaOnly.latest?.webBundleChecksum, sampleHash);
+  assert.ok(otaOnly.latest?.webBundleChecksumUrl?.endsWith('web-bundle.sha256'));
+  assert.equal(otaOnly.latest?.apkUrl, null);
+  assert.equal(otaOnly.latest?.ipaUrl, null);
+
+  // Fallback to release body SHA-256 when asset digest is absent
+  const bodyFallback = parseGitHubReleases(
+    [
+      {
+        id: 11,
+        tag_name: 'v0.1.10-beta',
+        body: `web-bundle.zip SHA-256: \`${sampleHash}\``,
+        draft: false,
+        prerelease: true,
+        assets: [
+          {
+            name: 'web-bundle.zip',
+            browser_download_url: 'https://github.com/ivan/atlas/releases/download/v0.1.10-beta/web-bundle.zip',
+          },
+        ],
+      },
+    ],
+    'v0.1.9-beta'
+  );
+  assert.equal(bodyFallback.latest?.webBundleChecksum, sampleHash);
 });

@@ -7,6 +7,8 @@ export interface UpdateReleaseInfo {
   changelogLines: string[];
   htmlUrl: string | null;
   webBundleUrl: string | null;
+  webBundleChecksum: string | null;
+  webBundleChecksumUrl: string | null;
   apkUrl: string | null;
   ipaUrl: string | null;
   sidestoreFeedUrl: string | null;
@@ -159,6 +161,7 @@ export function parseChangelogLines(body: unknown): string[] {
 interface RawGitHubAsset {
   name?: unknown;
   browser_download_url?: unknown;
+  digest?: unknown;
 }
 
 interface RawGitHubRelease {
@@ -173,15 +176,49 @@ interface RawGitHubRelease {
   assets?: unknown;
 }
 
-function pickSafeAssetUrl(assets: RawGitHubAsset[], matcher: (lowerName: string) => boolean): string | null {
+/**
+ * Extracts a validated 64-character lowercase SHA-256 hex string from GitHub's asset
+ * `digest` field ("sha256:<hex>"), a sha256sum file ("<hex>  web-bundle.zip"), or raw hex.
+ */
+export function extractSha256Hex(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const prefixed = trimmed.match(/^sha256:([a-f0-9]{64})$/i);
+  if (prefixed) return prefixed[1].toLowerCase();
+
+  const leading = trimmed.match(/^([a-f0-9]{64})(?:\s+\S.*)?$/i);
+  if (leading) return leading[1].toLowerCase();
+
+  return null;
+}
+
+function extractWebBundleChecksumFromBody(body: unknown): string | null {
+  if (typeof body !== 'string') return null;
+  const match = body.match(/web-bundle\.zip[^\r\n]*sha-?256[^a-f0-9]*([a-f0-9]{64})/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
+function pickSafeAsset(
+  assets: RawGitHubAsset[],
+  matcher: (lowerName: string) => boolean
+): { url: string; digest: string | null } | null {
   for (const asset of assets) {
     const name = typeof asset?.name === 'string' ? asset.name.toLowerCase() : '';
     const url = typeof asset?.browser_download_url === 'string' ? asset.browser_download_url : '';
     if (name && matcher(name) && isAllowedDownloadUrl(url)) {
-      return url;
+      return {
+        url,
+        digest: extractSha256Hex(asset.digest),
+      };
     }
   }
   return null;
+}
+
+function pickSafeAssetUrl(assets: RawGitHubAsset[], matcher: (lowerName: string) => boolean): string | null {
+  return pickSafeAsset(assets, matcher)?.url ?? null;
 }
 
 export function parseGitHubReleases(rawReleases: unknown, currentVersion: string): UpdateCheckSummary {
@@ -198,6 +235,14 @@ export function parseGitHubReleases(rawReleases: unknown, currentVersion: string
     const assets = Array.isArray(item.assets) ? (item.assets as RawGitHubAsset[]) : [];
     const htmlUrl =
       typeof item.html_url === 'string' && isAllowedDownloadUrl(item.html_url) ? item.html_url : null;
+    const webBundleAsset = pickSafeAsset(
+      assets,
+      (n) => n === 'web-bundle.zip' || (n.includes('web') && n.endsWith('.zip'))
+    );
+    const webBundleChecksumUrl = pickSafeAssetUrl(
+      assets,
+      (n) => n === 'web-bundle.sha256' || n === 'web-bundle.zip.sha256'
+    );
 
     releases.push({
       id: typeof item.id === 'number' ? item.id : releases.length + 1,
@@ -207,10 +252,9 @@ export function parseGitHubReleases(rawReleases: unknown, currentVersion: string
       prerelease: item.prerelease === true,
       changelogLines: parseChangelogLines(item.body),
       htmlUrl,
-      webBundleUrl: pickSafeAssetUrl(
-        assets,
-        (n) => n === 'web-bundle.zip' || (n.includes('web') && n.endsWith('.zip'))
-      ),
+      webBundleUrl: webBundleAsset?.url ?? null,
+      webBundleChecksum: webBundleAsset?.digest ?? extractWebBundleChecksumFromBody(item.body),
+      webBundleChecksumUrl,
       apkUrl: pickSafeAssetUrl(assets, (n) => n.endsWith('.apk')),
       ipaUrl: pickSafeAssetUrl(assets, (n) => n.endsWith('.ipa')),
       sidestoreFeedUrl: pickSafeAssetUrl(assets, (n) => n.endsWith('apps.json')),

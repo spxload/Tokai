@@ -1,4 +1,4 @@
-name: Build Beta (APK + IPA + OTA)
+name: Build Beta (Fast OTA + Smart APK/IPA)
 
 on:
   push:
@@ -6,8 +6,14 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      build_native:
+        description: 'Пересобрать нативные .IPA и .APK (выкл = быстрый OTA за ~30 сек)'
+        type: boolean
+        required: false
+        default: true
       release_notes:
         description: 'Дополнительное описание изменений (необязательно)'
+        type: string
         required: false
         default: ''
 
@@ -16,12 +22,13 @@ permissions:
 
 jobs:
   prepare:
-    name: Test, Web Build & Changelog
+    name: Test, Web Build & OTA Bundle
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
       short_version: ${{ steps.meta.outputs.short_version }}
       build_number: ${{ steps.meta.outputs.build_number }}
+      build_native: ${{ steps.meta.outputs.build_native }}
     steps:
       - name: Checkout repository (full history for changelog)
         uses: actions/checkout@v4
@@ -33,13 +40,23 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Cache npm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
 
-      - name: Compute beta version and changelog
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps --prefer-offline
+
+      - name: Compute beta version, native build trigger, and changelog
         id: meta
         env:
           EXTRA_NOTES: ${{ github.event.inputs.release_notes }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BUILD_NATIVE: ${{ github.event.inputs.build_native }}
         run: |
           RUN_NUM="${{ github.run_number }}"
           ATTEMPT="${{ github.run_attempt }}"
@@ -50,11 +67,34 @@ jobs:
             TAG_VER="v${SHORT_VER}-beta.${ATTEMPT}"
           fi
 
+          PREV_TAG="$(git tag --sort=-creatordate | head -n 1 || true)"
+          BUILD_NATIVE="false"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$INPUT_BUILD_NATIVE" = "true" ]; then
+              BUILD_NATIVE="true"
+            fi
+          elif [ -z "$PREV_TAG" ]; then
+            BUILD_NATIVE="true"
+          else
+            NATIVE_CHANGES="$(git diff --name-only "${PREV_TAG}..HEAD" -- \
+              package.json \
+              capacitor.config.ts \
+              scripts/prepare-native.mjs \
+              .github/workflows/beta-release.yml \
+              public/app-icon.svg || true)"
+            HEAD_MSG="$(git log -1 --pretty=%B || true)"
+            if [ -n "$NATIVE_CHANGES" ] || echo "$HEAD_MSG" | grep -qi '\[native\]'; then
+              BUILD_NATIVE="true"
+            fi
+          fi
+
           echo "version=${TAG_VER}" >> "$GITHUB_OUTPUT"
           echo "short_version=${SHORT_VER}" >> "$GITHUB_OUTPUT"
           echo "build_number=${RUN_NUM}" >> "$GITHUB_OUTPUT"
+          echo "build_native=${BUILD_NATIVE}" >> "$GITHUB_OUTPUT"
+          echo "Build mode: BUILD_NATIVE=${BUILD_NATIVE} (previous tag: ${PREV_TAG:-none})"
 
-          PREV_TAG="$(git tag --sort=-creatordate | head -n 1 || true)"
           {
             echo "## Что изменилось (${TAG_VER})"
             echo ""
@@ -75,13 +115,6 @@ jobs:
               echo ""
               git log -n 15 --no-merges --pretty=format:"- %s (%h)"
             fi
-            echo ""
-            echo ""
-            echo "### Файлы релиза"
-            echo "- \`tokarny-atlas-${TAG_VER}.ipa\` — для iPhone / iPad (установка через SideStore)"
-            echo "- \`tokarny-atlas-${TAG_VER}.apk\` — для Android"
-            echo "- \`web-bundle.zip\` — пакет обновления по воздуху (OTA) внутри приложения"
-            echo "- \`sidestore-apps.json\` — лента бета-версий для SideStore"
           } > release-notes.md
 
       - name: Run unit tests
@@ -96,10 +129,30 @@ jobs:
           VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
 
-      - name: Package web-bundle.zip for OTA
+      - name: Package web-bundle.zip and SHA-256 checksum for OTA
         run: |
           (cd dist && zip -qry ../web-bundle.zip .)
-          ls -lh web-bundle.zip
+          WEB_SHA256="$(sha256sum web-bundle.zip | awk '{print $1}')"
+          echo "${WEB_SHA256}  web-bundle.zip" > web-bundle.sha256
+          ls -lh web-bundle.zip web-bundle.sha256
+          cat web-bundle.sha256
+
+          TAG_VER="${{ steps.meta.outputs.version }}"
+          BUILD_NATIVE="${{ steps.meta.outputs.build_native }}"
+          {
+            echo ""
+            echo ""
+            echo "### Файлы релиза"
+            if [ "$BUILD_NATIVE" = "true" ]; then
+              echo "- \`tokarny-atlas-${TAG_VER}.ipa\` — для iPhone / iPad (установка через SideStore)"
+              echo "- \`tokarny-atlas-${TAG_VER}.apk\` — для Android"
+              echo "- \`sidestore-apps.json\` — лента бета-версий для SideStore"
+            else
+              echo "- Быстрое OTA-обновление без пересборки нативной оболочки (прилетает в уже установленные .IPA / .APK)"
+            fi
+            echo "- \`web-bundle.zip\` — пакет обновления по воздуху (OTA) внутри приложения"
+            echo "- \`web-bundle.zip\` SHA-256: \`${WEB_SHA256}\`"
+          } >> release-notes.md
 
       - name: Upload web artifacts
         uses: actions/upload-artifact@v4
@@ -108,12 +161,14 @@ jobs:
           path: |
             dist/
             web-bundle.zip
+            web-bundle.sha256
             release-notes.md
           retention-days: 7
 
   build-android:
     name: Build Android APK
     needs: prepare
+    if: needs.prepare.outputs.build_native == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -130,6 +185,24 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cache npm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Accept preinstalled Android SDK licenses
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -139,7 +212,7 @@ jobs:
           fi
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        run: npm install --no-audit --no-fund --legacy-peer-deps --prefer-offline
 
       - name: Download built web assets
         uses: actions/download-artifact@v4
@@ -198,6 +271,7 @@ jobs:
   build-ios:
     name: Build iOS IPA (SideStore)
     needs: prepare
+    if: needs.prepare.outputs.build_native == 'true'
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -208,8 +282,26 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Cache npm packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/.spm-cloned-packages
+          key: ${{ runner.os }}-spm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
       - name: Install dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        run: npm install --no-audit --no-fund --legacy-peer-deps --prefer-offline
 
       - name: Download built web assets
         uses: actions/download-artifact@v4
@@ -225,6 +317,7 @@ jobs:
       - name: Build unsigned iOS App & package SideStore IPA
         run: |
           VERSION="${{ needs.prepare.outputs.version }}"
+          mkdir -p "$HOME/.spm-cloned-packages"
           xcodebuild \
             -project ios/App/App.xcodeproj \
             -scheme App \
@@ -232,6 +325,7 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath ios/build \
+            -clonedSourcePackagesDirPath "$HOME/.spm-cloned-packages" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -261,6 +355,11 @@ jobs:
   publish-beta-release:
     name: Publish Beta Release (Preserve History)
     needs: [prepare, build-android, build-ios]
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') &&
+      (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -276,16 +375,29 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION="${{ needs.prepare.outputs.version }}"
-          gh release create "$VERSION" \
-            "artifacts/android-apk/tokarny-atlas-${VERSION}.apk" \
-            "artifacts/ios-ipa/tokarny-atlas-${VERSION}.ipa" \
-            "artifacts/web-build/web-bundle.zip" \
-            --title "Токарный Атлас ЧПУ ${VERSION}" \
+          BUILD_NATIVE="${{ needs.prepare.outputs.build_native }}"
+          ASSETS=(
+            "artifacts/web-build/web-bundle.zip"
+            "artifacts/web-build/web-bundle.sha256"
+          )
+          TITLE="Токарный Атлас ЧПУ ${VERSION} (OTA)"
+
+          if [ "$BUILD_NATIVE" = "true" ]; then
+            ASSETS+=(
+              "artifacts/android-apk/tokarny-atlas-${VERSION}.apk"
+              "artifacts/ios-ipa/tokarny-atlas-${VERSION}.ipa"
+            )
+            TITLE="Токарный Атлас ЧПУ ${VERSION}"
+          fi
+
+          gh release create "$VERSION" "${ASSETS[@]}" \
+            --title "$TITLE" \
             --notes-file "artifacts/web-build/release-notes.md" \
             --prerelease \
             --target "${{ github.sha }}"
 
       - name: Generate and attach SideStore apps.json feed
+        if: needs.prepare.outputs.build_native == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import {
+  extractSha256Hex,
   isAllowedDownloadUrl,
   normalizeGithubRepo,
   parseGitHubReleases,
@@ -189,9 +190,38 @@ export async function checkForUpdates(repoOverride?: string): Promise<UpdateChec
   }
 }
 
+async function resolveWebBundleChecksum(release: UpdateReleaseInfo): Promise<string | null> {
+  if (release.webBundleChecksum) {
+    const direct = extractSha256Hex(release.webBundleChecksum);
+    if (direct) return direct;
+  }
+
+  if (release.webBundleChecksumUrl && isAllowedDownloadUrl(release.webBundleChecksumUrl)) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await fetch(release.webBundleChecksumUrl, {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const text = await res.text();
+        return extractSha256Hex(text);
+      }
+    } catch {
+      return null;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
 /**
  * Downloads and activates the OTA web-bundle.zip inside the native iOS/Android shell.
- * Immediately reloads the WebView into the new bundle upon completion.
+ * Passes the verified SHA-256 checksum required by Capgo CapacitorUpdater v9, then
+ * immediately reloads the WebView into the new bundle upon completion.
  */
 export async function installNativeOtaUpdate(
   release: UpdateReleaseInfo,
@@ -202,6 +232,13 @@ export async function installNativeOtaUpdate(
   }
   if (!release.webBundleUrl || !isAllowedDownloadUrl(release.webBundleUrl)) {
     throw new Error('В этом релизе отсутствует проверенный архив web-bundle.zip для OTA.');
+  }
+
+  const checksum = await resolveWebBundleChecksum(release);
+  if (!checksum) {
+    throw new Error(
+      'В этом релизе не найдена контрольная сумма SHA-256 для web-bundle.zip. Проверьте наличие нового релиза.'
+    );
   }
 
   let listenerHandle: { remove: () => Promise<void> } | null = null;
@@ -216,6 +253,7 @@ export async function installNativeOtaUpdate(
     const bundle = await CapacitorUpdater.download({
       url: release.webBundleUrl,
       version: stripLeadingV(release.version),
+      checksum,
     });
 
     onProgress?.(100);
